@@ -38,11 +38,13 @@ func TestCollectionAttributionIsTotal(t *testing.T) {
 		}
 	}
 
-	// The counts as measured on 2026-10-18 against ansible-core 2.21.4.
-	// They are allowed to grow, never to shrink silently: a drop means
-	// modules left the registry without anyone saying so.
-	if len(registered) < 576 {
-		t.Errorf("%d modules registered, was 576 on 2026-10-18 — modules have disappeared", len(registered))
+	// The counts as re-measured on 2026-12-13 (576 on 2026-10-18 against
+	// ansible-core 2.21.4). They are allowed to grow, never to shrink
+	// silently: a drop means modules left the registry without anyone
+	// saying so. The floor is raised with the measurement, or 25 modules
+	// could vanish under a stale one unnoticed.
+	if len(registered) < 601 {
+		t.Errorf("%d modules registered, was 601 on 2026-12-13 — modules have disappeared", len(registered))
 	}
 	if len(posixModules) != 14 {
 		t.Errorf("ansible.posix has %d entries; the real collection has exactly 14 and all are ported", len(posixModules))
