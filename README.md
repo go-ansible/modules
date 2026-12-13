@@ -45,10 +45,12 @@ and nothing local could tell you.
 
 The three lists were measured on 2026-10-18 by intersecting `Default().Names()`
 with `ansible-doc -l <collection> -t module` from real ansible-core 2.21.4 — 62,
-14 and 500 names, disjoint, their union exactly the registry. Both properties
-are asserted, so a module added without an entry fails the build rather than
-silently becoming `ansible.builtin`, which is how the old assumption survived
-514 modules.
+14 and 500 names then, 62, 14 and 525 on 2026-12-13 (601 registered names, read
+from `Default().Names()` by `TestMeasuredFigures`), disjoint, their union
+exactly the registry. Both properties are asserted, so a module added without
+an entry fails the build rather than silently becoming `ansible.builtin`, which
+is how the old assumption survived 539 modules on 2026-12-13 (514 when it was
+first measured, 2026-10-18).
 
 `ansible.builtin` has 71 modules; the nine missing here (`add_host`,
 `group_by`, `meta` and the `import_*`/`include_*` family) are playbook

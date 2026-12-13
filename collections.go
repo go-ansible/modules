@@ -12,8 +12,8 @@ import (
 // It exists because a consumer printing a fully-qualified name had no
 // way to get it right. cli's ansible-doc assumed every module here was
 // one of ansible-core's own and printed `ansible.builtin.<name>` for
-// all of them -- true when it was written, and wrong for 514 of the 576
-// registered today. Real ansible-doc prints
+// all of them -- true when it was written, and wrong for 539 of the 601
+// registered on 2026-12-13 (514 of 576 on 2026-10-18). Real ansible-doc prints
 // `community.general.rocketchat`, and a user copying our header into a
 // playbook got a name real Ansible rejects. This port's own
 // NormalizeName strips any known prefix, so the wrong name worked HERE
@@ -61,7 +61,8 @@ var posixModules = []string{
 }
 
 // communityGeneralModules are the community.general modules this
-// registry holds -- 500 of that collection's 577.
+// registry holds -- 525 on 2026-12-13 (500 on 2026-10-18, when the
+// collection had 577).
 var communityGeneralModules = []string{
 	"aerospike_migrations", "airbrake_deployment", "aix_devices",
 	"aix_filesystem", "aix_inittab", "aix_lvg", "aix_lvol", "alerta_customer",
