@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	remoteexec "github.com/go-remoteexec/transport"
 )
@@ -99,6 +100,17 @@ func moduleCopy(ctx context.Context, conn remoteexec.Connection, args map[string
 		// Whether this is a NEW file decides its mode below, so it is
 		// read before the write rather than after.
 		isNew := current == nil
+		// Replacing a file that is being executed fails with ETXTBSY when
+		// opened for writing. Real Ansible stages beside the destination
+		// and renames over it, which keeps the running inode intact;
+		// remember an existing file's mode so the rename does not reset it.
+		var oldMode *uint32
+		if !isNew {
+			if info, serr := statPath(ctx, conn, dest); serr == nil && info != nil {
+				m := info.mode
+				oldMode = &m
+			}
+		}
 		tmp, err := os.CreateTemp("", "go-ansible-copy-*")
 		if err != nil {
 			return Result{}, fmt.Errorf("copy: %w", err)
@@ -112,8 +124,19 @@ func moduleCopy(ctx context.Context, conn remoteexec.Connection, args map[string
 		}
 		tmp.Close()
 
-		if err := conn.Put(ctx, tmpPath, dest, remoteexec.PutOptions{MkdirParents: true}); err != nil {
+		tmpDest := fmt.Sprintf("%s.go-ansible-%d.tmp", dest, time.Now().UnixNano())
+		if err := conn.Put(ctx, tmpPath, tmpDest, remoteexec.PutOptions{MkdirParents: true}); err != nil {
+			_ = conn.Remove(ctx, tmpDest)
 			return Result{}, fmt.Errorf("copy: %w", err)
+		}
+		if _, err := run(ctx, conn, "mv -f "+shellQuote(tmpDest)+" "+shellQuote(dest)); err != nil {
+			_ = conn.Remove(ctx, tmpDest)
+			return Result{}, fmt.Errorf("copy: %w", err)
+		}
+		if !isNew && mode == nil && oldMode != nil {
+			if _, err := run(ctx, conn, fmt.Sprintf("chmod %04o %s", *oldMode, shellQuote(dest))); err != nil {
+				return Result{}, fmt.Errorf("copy: %w", err)
+			}
 		}
 		// A NEW file must end up with the mode the target's umask
 		// implies, which is what real produces. The staging file
