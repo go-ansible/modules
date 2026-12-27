@@ -58,8 +58,12 @@ func moduleTemplate(ctx context.Context, conn remoteexec.Connection, args map[st
 	// expression in two places: `{{ "x\ny" | length }}` is 4 inline
 	// and 3 in a file, and a file containing 'C:\Users' fails there
 	// with Jinja2's "truncated \UXXXXXXXX escape".
+	source, err := prepareTemplateSource(string(raw))
+	if err != nil {
+		return Result{}, fmt.Errorf("template: %q: %w", src, err)
+	}
 	engine := gotemplate.New().JinjaStringEscapes()
-	rendered, err := engine.Render(string(raw), vars)
+	rendered, err := engine.Render(source, vars)
 	if err != nil {
 		return Result{}, fmt.Errorf("template: rendering %q: %w", src, err)
 	}
