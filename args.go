@@ -112,14 +112,49 @@ func argMode(args map[string]any, key string) (*uint32, error) {
 	if !ok {
 		return nil, nil
 	}
-	s, ok := v.(string)
-	if !ok {
-		s = fmt.Sprint(v)
+	// YAML 1.1 decodes an unquoted octal literal like 0600 into the
+	// integer 384, which is ALREADY the permission bitmask. Formatting
+	// it back out as decimal and parsing base 8 (the old behaviour)
+	// rejected any decoded value containing digits 8 or 9.
+	switch n := v.(type) {
+	case string:
+		u, err := strconv.ParseUint(n, 8, 32)
+		if err != nil {
+			return nil, errArg("argument %s: invalid octal mode %q: %v", key, n, err)
+		}
+		m := uint32(u)
+		return &m, nil
+	case int:
+		if n < 0 {
+			return nil, errArg("argument %s: invalid octal mode %q", key, v)
+		}
+		m := uint32(n)
+		return &m, nil
+	case int64:
+		if n < 0 || uint64(n) > uint64(^uint32(0)) {
+			return nil, errArg("argument %s: invalid octal mode %q", key, v)
+		}
+		m := uint32(n)
+		return &m, nil
+	case uint64:
+		if n > uint64(^uint32(0)) {
+			return nil, errArg("argument %s: invalid octal mode %q", key, v)
+		}
+		m := uint32(n)
+		return &m, nil
+	case float64:
+		if n < 0 || n > float64(^uint32(0)) || n != float64(uint32(n)) {
+			return nil, errArg("argument %s: invalid octal mode %q", key, v)
+		}
+		m := uint32(n)
+		return &m, nil
+	default:
+		s := fmt.Sprint(v)
+		u, err := strconv.ParseUint(s, 8, 32)
+		if err != nil {
+			return nil, errArg("argument %s: invalid octal mode %q: %v", key, s, err)
+		}
+		m := uint32(u)
+		return &m, nil
 	}
-	n, err := strconv.ParseUint(s, 8, 32)
-	if err != nil {
-		return nil, errArg("argument %s: invalid octal mode %q: %v", key, s, err)
-	}
-	m := uint32(n)
-	return &m, nil
 }

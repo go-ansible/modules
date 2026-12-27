@@ -114,16 +114,33 @@ func TestArgModeMissing(t *testing.T) {
 	}
 }
 
-func TestArgModeNonStringValue(t *testing.T) {
-	// 644 (int, not string) is formatted via fmt.Sprint into "644" and
-	// parses as valid octal, exercising the non-string branch of
-	// argMode without needing an invalid digit.
-	m, err := argMode(map[string]any{"mode": 644}, "mode")
-	if err != nil {
-		t.Fatal(err)
+func TestArgModeYAMLDecodedOctalInt(t *testing.T) {
+	// YAML 1.1 decodes unquoted 0600 as the integer 384, which is the
+	// bitmask already; it used to be stringified to "384" and rejected
+	// by ParseUint(..., 8, 32) because 8 is not an octal digit.
+	for _, tc := range []struct {
+		in   any
+		want uint32
+	}{
+		{384, 0o600},
+		{448, 0o700},
+		{0o644, 0o644},
+		{int64(0o755), 0o755},
+		{float64(0o600), 0o600},
+	} {
+		m, err := argMode(map[string]any{"mode": tc.in}, "mode")
+		if err != nil {
+			t.Fatalf("mode %v: %v", tc.in, err)
+		}
+		if m == nil || *m != tc.want {
+			t.Fatalf("mode %v: m = %v, want %04o", tc.in, m, tc.want)
+		}
 	}
-	if m == nil || *m != 0o644 {
-		t.Fatalf("m = %v, want 0644", m)
+}
+
+func TestArgModeRejectsNegativeInt(t *testing.T) {
+	if _, err := argMode(map[string]any{"mode": -1}, "mode"); err == nil {
+		t.Fatal("want error for negative mode")
 	}
 }
 
