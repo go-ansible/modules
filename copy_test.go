@@ -3,7 +3,10 @@ package modules
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"time"
 	"strconv"
 	"strings"
 	"testing"
@@ -268,5 +271,62 @@ func assertKeys(t *testing.T, what string, res Result, want []string) {
 		if _, ok := res.Extra[k]; !ok {
 			t.Errorf("%s: no %q key", what, k)
 		}
+	}
+}
+
+// Replacing a binary that is running must work: real Ansible stages a
+// temporary file beside dest and renames it over, so the running inode is
+// untouched. Writing straight into dest fails with ETXTBSY.
+func TestCopyReplacesRunningExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ETXTBSY is POSIX")
+	}
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "busy-sleep")
+	sleepBytes, err := os.ReadFile("/bin/sleep")
+	if err != nil {
+		t.Skip("no /bin/sleep on this host")
+	}
+	trueBytes, err := os.ReadFile("/bin/true")
+	if err != nil {
+		t.Skip("no /bin/true on this host")
+	}
+	sleepSrc := filepath.Join(dir, "sleep.bin")
+	if err := os.WriteFile(sleepSrc, sleepBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	trueSrc := filepath.Join(dir, "true.bin")
+	if err := os.WriteFile(trueSrc, trueBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	conn := local()
+	if _, err := moduleCopy(ctx, conn, map[string]any{"src": sleepSrc, "dest": dest, "mode": "0755"}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(dest, "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start %s: %v", dest, err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	// Give the kernel time to mark the inode as executing.
+	time.Sleep(200 * time.Millisecond)
+
+	res, err := moduleCopy(ctx, conn, map[string]any{"src": trueSrc, "dest": dest, "mode": "0755"})
+	if err != nil {
+		t.Fatalf("copy over running executable: %v", err)
+	}
+	if !res.Changed {
+		t.Fatal("want changed when replacing a running executable")
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(trueBytes) {
+		t.Fatal("destination was not replaced with the new bytes")
+	}
+	if fi, err := os.Stat(dest); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("mode = %v, err = %v, want 0755", fi.Mode().Perm(), err)
 	}
 }
